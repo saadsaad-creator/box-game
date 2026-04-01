@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>رْتَاحْ.ما • ركض هادئ</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600&display=swap');
+    
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    body {
+      font-family: 'Cairo', sans-serif;
+      background: linear-gradient(#87CEEB, #E0F7FA);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+      touch-action: none; /* مهم للموبايل */
+    }
+    
+    .game-container {
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.25);
+      padding: 12px;
+      max-width: 100%;
+      width: 100%;
+      max-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    
+    canvas {
+      border: 5px solid #4a7043;
+      border-radius: 15px;
+      background: #a8d5ba;
+      touch-action: none;
+      max-width: 100%;
+      height: auto;
+    }
+    
+    .header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 15px;
+      font-size: 20px;
+      color: #4a7043;
+    }
+    
+    button {
+      background: #4a7043;
+      color: white;
+      border: none;
+      padding: 14px 28px;
+      border-radius: 50px;
+      font-size: 17px;
+      cursor: pointer;
+      margin-top: 12px;
+      box-shadow: 0 5px 15px rgba(74, 112, 67, 0.4);
+    }
+    
+    button:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body>
+  <div class="game-container">
+    <div class="header">
+      <span>🏃 ركض هادئ</span>
+      <span>النقاط: <strong id="score">0</strong></span>
+    </div>
+    
+    <canvas id="canvas"></canvas>
+    
+    <div style="margin-top: 15px; color: #4a7043; font-size: 16px;">
+      اضغط أو Tap في أي مكان باش تقفز 🌿
+    </div>
+    
+    <button onclick="resetGame()">🔄 لعبة جديدة</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // جعل الكانفاس responsive
+    function resizeCanvas() {
+      const maxWidth = Math.min(520, window.innerWidth - 30);
+      const aspect = 460 / 280; // النسبة الأصلية
+      canvas.width = maxWidth;
+      canvas.height = maxWidth / aspect;
+    }
+    
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    let score = 0;
+    let gameOver = false;
+    let speed = 4.2;
+    let frame = 0;
+
+    // اللاعب
+    let player = {
+      x: 80,
+      y: 0,
+      width: 38,
+      height: 48,
+      velocityY: 0,
+      jumping: false,
+      gravity: 0.85,
+      jumpPower: -17.5
+    };
+
+    let groundY = 0;
+    let obstacles = [];
+    let collectibles = [];
+
+    function updateGroundY() {
+      groundY = canvas.height - 75;
+      player.y = groundY - player.height;
+    }
+
+    function drawBackground() {
+      // سماء
+      const grad = ctx.createLinearGradient(0, 0, 0, groundY);
+      grad.addColorStop(0, '#87CEEB');
+      grad.addColorStop(1, '#E0F7FA');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, groundY);
+      
+      // أرض
+      ctx.fillStyle = '#8fbc8f';
+      ctx.fillRect(0, groundY, canvas.width, canvas.height - groundY);
+      
+      // خطوط عشب بسيطة
+      ctx.strokeStyle = '#4a7043';
+      ctx.lineWidth = 3;
+      for (let i = -40; i < canvas.width + 40; i += 45) {
+        const offset = (frame * 2) % 45;
+        ctx.beginPath();
+        ctx.moveTo(i + offset, groundY);
+        ctx.lineTo(i + offset - 12, groundY - 18);
+        ctx.stroke();
+      }
+    }
+
+    function drawPlayer() {
+      // جسم
+      ctx.fillStyle = '#ff9800';
+      ctx.fillRect(player.x, player.y + 10, player.width, player.height - 15);
+      
+      // رأس
+      ctx.fillStyle = '#ffdbac';
+      ctx.beginPath();
+      ctx.arc(player.x + 19, player.y + 18, 13, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // عين
+      ctx.fillStyle = '#222';
+      ctx.fillRect(player.x + 24, player.y + 15, 5, 5);
+    }
+
+    function updatePlayer() {
+      player.velocityY += player.gravity;
+      player.y += player.velocityY;
+
+      if (player.y >= groundY - player.height) {
+        player.y = groundY - player.height;
+        player.velocityY = 0;
+        player.jumping = false;
+      }
+    }
+
+    function generateObstacle() {
+      if (frame % 68 === 0) {
+        obstacles.push({
+          x: canvas.width + 30,
+          y: groundY - 42,
+          width: 34,
+          height: 42
+        });
+      }
+    }
+
+    function generateCollectible() {
+      if (frame % 52 === 0 && Math.random() > 0.35) {
+        collectibles.push({
+          x: canvas.width + 20,
+          y: groundY - 110 - Math.random() * 55,
+          width: 24,
+          height: 24
+        });
+      }
+    }
+
+    function updateObjects() {
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        obstacles[i].x -= speed;
+        if (obstacles[i].x < -50) obstacles.splice(i, 1);
+      }
+      
+      for (let i = collectibles.length - 1; i >= 0; i--) {
+        collectibles[i].x -= speed;
+        if (collectibles[i].x < -50) collectibles.splice(i, 1);
+      }
+    }
+
+    function checkCollisions() {
+      // عوائق
+      for (let obs of obstacles) {
+        if (
+          player.x + player.width - 8 > obs.x &&
+          player.x + 8 < obs.x + obs.width &&
+          player.y + player.height - 8 > obs.y &&
+          player.y + 12 < obs.y + obs.height
+        ) {
+          gameOver = true;
+        }
+      }
+      
+      // جمع النجوم
+      for (let i = collectibles.length - 1; i >= 0; i--) {
+        let c = collectibles[i];
+        if (
+          player.x + player.width > c.x &&
+          player.x < c.x + c.width &&
+          player.y + player.height > c.y &&
+          player.y < c.y + c.height
+        ) {
+          score += 12;
+          collectibles.splice(i, 1);
+          document.getElementById('score').textContent = score;
+        }
+      }
+    }
+
+    function drawObjects() {
+      // عوائق (صناديق خشبية بسيطة)
+      ctx.fillStyle = '#d32f2f';
+      for (let obs of obstacles) {
+        ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+      }
+      
+      // نجوم ذهبية
+      ctx.fillStyle = '#ffeb3b';
+      for (let c of collectibles) {
+        ctx.beginPath();
+        ctx.arc(c.x + 12, c.y + 12, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function gameLoop() {
+      if (gameOver) {
+        ctx.fillStyle = 'rgba(0,0,0,0.65)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 26px Cairo';
+        ctx.textAlign = 'center';
+        ctx.fillText('انتهت اللعبة', canvas.width/2, canvas.height/2 - 30);
+        ctx.font = '20px Cairo';
+        ctx.fillText('نقاطك: ' + score, canvas.width/2, canvas.height/2 + 20);
+        return;
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawBackground();
+      updatePlayer();
+      drawPlayer();
+
+      frame++;
+      generateObstacle();
+      generateCollectible();
+      updateObjects();
+      checkCollisions();
+      drawObjects();
+
+      // زيادة السرعة ببطء
+      if (frame % 280 === 0 && speed < 7.5) speed += 0.25;
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // القفز (يعمل بالكيبورد وباللمس)
+    function jump() {
+      if (!player.jumping && !gameOver) {
+        player.velocityY = player.jumpPower;
+        player.jumping = true;
+      }
+    }
+
+    // Touch + Click + Keyboard
+    function setupControls() {
+      // Touch
+      canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        jump();
+      }, { passive: false });
+
+      // Click (للأمان)
+      canvas.addEventListener('click', jump);
+
+      // Keyboard
+      document.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          jump();
+        }
+      });
+    }
+
+    function resetGame() {
+      score = 0;
+      speed = 4.2;
+      obstacles = [];
+      collectibles = [];
+      frame = 0;
+      gameOver = false;
+      player.velocityY = 0;
+      updateGroundY();
+      document.getElementById('score').textContent = '0';
+      gameLoop();
+    }
+
+    // بداية اللعبة
+    updateGroundY();
+    setupControls();
+    gameLoop();
+  </script>
+</body>
+</html>
